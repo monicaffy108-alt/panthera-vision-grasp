@@ -1,0 +1,139 @@
+<mujoco model="panthera_arm">
+  <compiler angle="degree"/>
+  <option timestep="0.01" gravity="0 0 -9.81"/>
+
+  <visual>
+    <headlight ambient="0.3 0.3 0.3" diffuse="0.9 0.9 0.9" specular="0.2 0.2 0.2"/>
+    <quality shadowsize="4096" offsamples="8"/>
+  </visual>
+
+  <default>
+    <geom contype="1" conaffinity="1" condim="3" friction="0.8 0.1 0.1" solimp="0.9 0.95 0.01" solref="0.02 1"/>
+    <joint damping="1.2"/>
+  </default>
+
+  <worldbody>
+    <!-- 灯光 -->
+    <light pos="0.5 -0.8 1.3" dir="-0.5 0.7 -0.9" diffuse="0.9 0.9 0.9" specular="0.3 0.3 0.3"/>
+    <light pos="-0.5 0.5 1.0" dir="0.5 -0.5 -0.8" diffuse="0.5 0.5 0.5" specular="0.1 0.1 0.1"/>
+
+    <!-- 地面 -->
+    <geom name="floor" type="plane" size="3 3 0.1" rgba="0.75 0.78 0.72 1"/>
+
+    <!-- 桌面 -->
+    <body name="table" pos="0 0 0">
+      <geom type="box" size="0.7 0.6 0.04" pos="0.35 0 0.02" rgba="0.6 0.45 0.3 1"/>
+    </body>
+
+    <!-- 顶部摄像头（模拟顶视摄像头） -->
+    <body name="top_cam_body" pos="0.45 0 0.6">
+      <camera name="top_cam" fovy="50" pos="0 0 0" euler="-90 0 0"/>
+    </body>
+
+    <!-- ========== 机械臂 ========== -->
+    <body name="base" pos="0 0 0.04">
+      <geom type="cylinder" size="0.07 0.04" rgba="0.25 0.25 0.3 1"/>
+
+      <body name="link1" pos="0 0 0.04">
+        <joint name="J1" type="hinge" axis="0 0 1" range="-180 180" damping="1"/>
+        <geom type="cylinder" size="0.05 0.06" rgba="0.4 0.4 0.5 1"/>
+
+        <body name="link2" pos="0 0 0.06">
+          <joint name="J2" type="hinge" axis="0 1 0" range="-110 110" damping="1"/>
+          <geom type="box" size="0.05 0.05 0.18" pos="0 0 0.18" rgba="0.65 0.4 0.85 1"/>
+          <geom type="capsule" size="0.045 0.02" fromto="0 0 0 0 0 0.36" rgba="0.55 0.3 0.75 1" contype="0" conaffinity="0"/>
+
+          <body name="link3" pos="0 0 0.36">
+            <joint name="J3" type="hinge" axis="0 1 0" range="-130 70" damping="1"/>
+            <geom type="box" size="0.04 0.04 0.17" pos="0 0 0.17" rgba="0.4 0.6 0.95 1"/>
+            <geom type="capsule" size="0.035 0.015" fromto="0 0 0 0 0 0.34" rgba="0.3 0.5 0.85 1" contype="0" conaffinity="0"/>
+
+            <body name="link4" pos="0 0 0.34">
+              <joint name="J4" type="hinge" axis="0 0 1" range="-180 180" damping="0.5"/>
+              <geom type="cylinder" size="0.03 0.035" rgba="0.45 0.45 0.55 1"/>
+
+              <body name="link5" pos="0 0 0.035">
+                <joint name="J5" type="hinge" axis="0 1 0" range="-100 100" damping="0.5"/>
+                <geom type="box" size="0.035 0.035 0.06" pos="0 0 0.06" rgba="0.6 0.5 0.75 1"/>
+
+                <body name="link6" pos="0 0 0.12">
+                  <joint name="J6" type="hinge" axis="0 0 1" range="-360 360" damping="0.5"/>
+                  <geom type="cylinder" size="0.025 0.02" rgba="0.4 0.4 0.5 1"/>
+
+                  <!-- 夹爪主体 -->
+                  <body name="gripper" pos="0 0 0.02">
+                    <geom type="box" size="0.05 0.03 0.025" rgba="0.3 0.3 0.35 1"/>
+
+                    <!-- 左夹爪 -->
+                    <body name="finger_L" pos="0.025 0 0.025">
+                      <joint name="finger_L" type="hinge" axis="0 1 0" range="-40 10" damping="0.5"/>
+                      <geom type="box" size="0.008 0.025 0.06" pos="0 0 0.06" rgba="0.75 0.75 0.8 1"/>
+                      <geom type="box" size="0.006 0.025 0.012" pos="-0.005 0 0.115" rgba="0.9 0.3 0.3 0.8"/>
+                    </body>
+
+                    <!-- 右夹爪 -->
+                    <body name="finger_R" pos="-0.025 0 0.025">
+                      <joint name="finger_R" type="hinge" axis="0 1 0" range="-10 40" damping="0.5"/>
+                      <geom type="box" size="0.008 0.025 0.06" pos="0 0 0.06" rgba="0.75 0.75 0.8 1"/>
+                      <geom type="box" size="0.006 0.025 0.012" pos="0.005 0 0.115" rgba="0.9 0.3 0.3 0.8"/>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+
+    <!-- ========== 物体 ========== -->
+
+    <!-- 蓝色杯子 -->
+    <body name="cup_blue" pos="0.48 0.08 0.1">
+      <freejoint/>
+      <geom type="cylinder" size="0.03 0.06" rgba="0.15 0.4 1 0.95" mass="0.04"/>
+    </body>
+
+    <!-- 红色方块 -->
+    <body name="block_red" pos="0.55 -0.1 0.07">
+      <freejoint/>
+      <geom type="box" size="0.03 0.03 0.03" rgba="0.9 0.2 0.2 0.95" mass="0.03"/>
+    </body>
+
+    <!-- 绿色方块 -->
+    <body name="block_green" pos="0.42 -0.15 0.07">
+      <freejoint/>
+      <geom type="box" size="0.03 0.03 0.03" rgba="0.2 0.8 0.3 0.95" mass="0.03"/>
+    </body>
+
+    <!-- 橙色小球 -->
+    <body name="ball_orange" pos="0.58 0.12 0.07">
+      <freejoint/>
+      <geom type="sphere" size="0.025" rgba="1 0.5 0.1 0.95" mass="0.02"/>
+    </body>
+
+    <!-- 紫色瓶子 -->
+    <body name="bottle_purple" pos="0.38 0.15 0.09">
+      <freejoint/>
+      <geom type="cylinder" size="0.025 0.05" rgba="0.6 0.3 0.8 0.95" mass="0.035"/>
+      <geom type="cylinder" size="0.012 0.015" pos="0 0 0.065" rgba="0.5 0.2 0.7 0.95" mass="0.005"/>
+    </body>
+
+    <!-- 放置区标记 -->
+    <body name="drop_zone" pos="0.3 -0.2 0.041">
+      <geom type="cylinder" size="0.07 0.001" rgba="1 1 0.2 0.5" contype="0" conaffinity="0"/>
+    </body>
+  </worldbody>
+
+  <!-- 执行器 -->
+  <actuator>
+    <motor name="m1" joint="J1" gear="30" ctrllimited="true" ctrlrange="-3 3"/>
+    <motor name="m2" joint="J2" gear="30" ctrllimited="true" ctrlrange="-3 3"/>
+    <motor name="m3" joint="J3" gear="30" ctrllimited="true" ctrlrange="-3 3"/>
+    <motor name="m4" joint="J4" gear="8" ctrllimited="true" ctrlrange="-1 1"/>
+    <motor name="m5" joint="J5" gear="8" ctrllimited="true" ctrlrange="-1 1"/>
+    <motor name="m6" joint="J6" gear="5" ctrllimited="true" ctrlrange="-1 1"/>
+    <motor name="mg_L" joint="finger_L" gear="3" ctrllimited="true" ctrlrange="-1 1"/>
+    <motor name="mg_R" joint="finger_R" gear="3" ctrllimited="true" ctrlrange="-1 1"/>
+  </actuator>
+</mujoco>

@@ -1,161 +1,170 @@
 """
 视觉检测模块
-基于 YOLOv8 的目标检测 + 颜色识别
+支持两种模式：
+1. 仿真模式：从 MuJoCo 渲染相机画面，用 YOLO 检测
+2. 真机模式：从 USB 摄像头采集画面，用 YOLO 检测
 """
 import cv2
 import numpy as np
+from typing import List, Dict, Tuple, Optional
 from ultralytics import YOLO
+
+import config
 
 
 class ObjectDetector:
     """目标检测器"""
-    
-    # 常见颜色的 HSV 范围
-    COLOR_RANGES = {
-        'red': [
-            (np.array([0, 100, 100]), np.array([10, 255, 255])),
-            (np.array([160, 100, 100]), np.array([180, 255, 255]))
-        ],
-        'blue': [
-            (np.array([100, 100, 100]), np.array([130, 255, 255]))
-        ],
-        'green': [
-            (np.array([40, 50, 50]), np.array([80, 255, 255]))
-        ],
-        'orange': [
-            (np.array([10, 100, 100]), np.array([25, 255, 255]))
-        ],
-        'yellow': [
-            (np.array([25, 100, 100]), np.array([40, 255, 255]))
-        ],
-    }
-    
-    def __init__(self, model_path='yolov8n.pt'):
-        print(f"加载 YOLO 模型: {model_path}")
-        self.model = YOLO(model_path)
-        print("✅ 模型加载完成")
-    
-    def detect(self, frame, conf_threshold=0.5):
+
+    def __init__(self, model_path: str = None):
+        self.model_path = model_path or config.YOLO_MODEL_PATH
+        self.model = None
+        self._camera = None
+        self._sim_arm = None  # 仿真模式下的机械臂实例
+
+    def load_model(self) -> bool:
+        """加载 YOLO 模型"""
+        try:
+            self.model = YOLO(self.model_path)
+            print(f"[Detector] 模型加载成功: {self.model_path}")
+            return True
+        except Exception as e:
+            print(f"[Detector] 模型加载失败: {e}")
+            return False
+
+    # ========== 摄像头 ==========
+
+    def open_camera(self, index: int = None) -> bool:
+        """打开 USB 摄像头（真机模式）"""
+        index = index if index is not None else config.CAMERA_INDEX
+        try:
+            self._camera = cv2.VideoCapture(index)
+            self._camera.set(cv2.CAP_PROP_FRAME_WIDTH, config.CAMERA_WIDTH)
+            self._camera.set(cv2.CAP_PROP_FRAME_HEIGHT, config.CAMERA_HEIGHT)
+            if self._camera.isOpened():
+                print(f"[Detector] 摄像头 {index} 已打开")
+                return True
+            print(f"[Detector] 摄像头 {index} 打开失败")
+            return False
+        except Exception as e:
+            print(f"[Detector] 摄像头错误: {e}")
+            return False
+
+    def close_camera(self):
+        if self._camera:
+            self._camera.release()
+            self._camera = None
+
+    def set_sim_arm(self, sim_arm):
+        """设置仿真机械臂（用于从仿真渲染相机画面）"""
+        self._sim_arm = sim_arm
+
+    # ========== 图像获取 ==========
+
+    def get_frame(self) -> Optional[np.ndarray]:
+        """获取一帧图像"""
+        if self._sim_arm and config.SIM_USE_RENDERED_CAMERA:
+            # 仿真模式：从 MuJoCo 渲染
+            try:
+                return self._sim_arm.render_camera(
+                    width=config.CAMERA_WIDTH,
+                    height=config.CAMERA_HEIGHT
+                )
+            except Exception as e:
+                print(f"[Detector] 渲染失败: {e}")
+                return None
+        elif self._camera:
+            # 真机模式：从摄像头读
+            ret, frame = self._camera.read()
+            if ret:
+                return frame
+        return None
+
+    # ========== 检测 ==========
+
+    def detect(self, frame: np.ndarray = None) -> Tuple[Optional[np.ndarray], List[Dict]]:
         """
-        检测图像中的物体
-        返回: list of dict {class_name, confidence, bbox, center, color}
+        检测目标
+        返回: (带检测框的图像, 检测结果列表)
+        每个检测结果: {class_id, class_name, conf, bbox: [x1,y1,x2,y2], center: [x,y]}
         """
+        if frame is None:
+            frame = self.get_frame()
+        if frame is None or self.model is None:
+            return frame, []
+
+        # 运行检测
         results = self.model(frame, verbose=False)
+
         detections = []
-        
+        result_img = frame.copy()
+
         for result in results:
-            for box in result.boxes:
-                conf = float(box.conf[0])
-                if conf < conf_threshold:
-                    continue
-                
+            boxes = result.boxes
+            if boxes is None:
+                continue
+
+            for box in boxes:
                 cls_id = int(box.cls[0])
                 cls_name = result.names[cls_id]
-                x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
-                
-                # 中心点
-                cx = int((x1 + x2) / 2)
-                cy = int((y1 + y2) / 2)
-                
-                # 检测主要颜色
-                color = self._detect_color(frame, int(x1), int(y1), int(x2), int(y2))
-                
+                conf = float(box.conf[0])
+
+                if conf < 0.5:
+                    continue
+
+                x1, y1, x2, y2 = map(int, box.xyxy[0])
+                cx = (x1 + x2) // 2
+                cy = (y1 + y2) // 2
+
                 detections.append({
+                    'class_id': cls_id,
                     'class_name': cls_name,
                     'confidence': conf,
-                    'bbox': [int(x1), int(y1), int(x2), int(y2)],
+                    'bbox': [x1, y1, x2, y2],
                     'center': [cx, cy],
-                    'color': color
                 })
-        
-        return detections
-    
-    def _detect_color(self, frame, x1, y1, x2, y2):
-        """检测物体的主要颜色"""
-        # 取物体中心区域
-        cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
-        w, h = (x2 - x1) // 3, (y2 - y1) // 3
-        
-        roi = frame[max(0, cy-h):min(frame.shape[0], cy+h),
-                    max(0, cx-w):min(frame.shape[1], cx+w)]
-        
-        if roi.size == 0:
-            return 'unknown'
-        
-        # 转 HSV
-        hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
-        
-        max_pixels = 0
-        best_color = 'unknown'
-        
-        for color_name, ranges in self.COLOR_RANGES.items():
-            mask = np.zeros(hsv.shape[:2], dtype=np.uint8)
-            for lower, upper in ranges:
-                mask += cv2.inRange(hsv, lower, upper)
-            
-            pixel_count = cv2.countNonZero(mask)
-            if pixel_count > max_pixels:
-                max_pixels = pixel_count
-                best_color = color_name
-        
-        # 至少 30% 像素匹配才认为是这个颜色
-        total_pixels = roi.shape[0] * roi.shape[1]
-        if max_pixels < total_pixels * 0.3:
-            return 'unknown'
-        
-        return best_color
-    
-    def find_object(self, detections, class_name=None, color=None):
-        """
-        根据类别和颜色找目标物体
-        返回置信度最高的匹配物体
-        """
-        candidates = detections
-        
-        if class_name:
-            candidates = [d for d in candidates if d['class_name'].lower() == class_name.lower()]
-        
-        if color and color != 'any':
-            candidates = [d for d in candidates if d['color'] == color.lower()]
-        
-        if not candidates:
-            return None
-        
-        return max(candidates, key=lambda x: x['confidence'])
-    
-    def draw_detections(self, frame, detections, target=None):
-        """在图像上画出检测结果"""
-        for det in detections:
-            x1, y1, x2, y2 = det['bbox']
-            is_target = (target is not None and 
-                        det['class_name'] == target.get('class_name') and
-                        det['center'] == target.get('center'))
-            
-            color = (244, 114, 182) if is_target else (74, 222, 128)  # 粉色/绿色
-            thickness = 3 if is_target else 2
-            
-            cv2.rectangle(frame, (x1, y1), (x2, y2), color, thickness)
-            
-            label = f"{det['class_name']} {det['confidence']:.0%}"
-            if det['color'] != 'unknown':
-                label += f" [{det['color']}]"
-            
-            # 标签背景
-            (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 2)
-            cv2.rectangle(frame, (x1, y1 - th - 10), (x1 + tw, y1), color, -1)
-            cv2.putText(frame, label, (x1, y1 - 5),
-                       cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 2)
-        
-        return frame
 
+                # 画框
+                color = self._get_color(cls_id)
+                cv2.rectangle(result_img, (x1, y1), (x2, y2), color, 2)
+                label = f"{cls_name} {conf:.2f}"
+                cv2.putText(result_img, label, (x1, y1 - 8),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
 
-# ========== 测试 ==========
-if __name__ == "__main__":
-    print("测试 YOLO 检测...")
-    detector = ObjectDetector('yolov8n.pt')
-    
-    # 用一张假图测试
-    test_img = np.random.randint(0, 255, (480, 640, 3), dtype=np.uint8)
-    dets = detector.detect(test_img)
-    print(f"检测到 {len(dets)} 个物体（假图，正常为 0）")
-    print("✅ 视觉检测模块正常")
+        return result_img, detections
+
+    def detect_objects(self, frame: np.ndarray = None) -> List[Dict]:
+        """只返回检测结果，不返回图像"""
+        _, dets = self.detect(frame)
+        return dets
+
+    # ========== 像素坐标 → 世界坐标 ==========
+
+    def pixel_to_world(self, px: int, py: int, frame_shape: Tuple[int, int]) -> Tuple[float, float]:
+        """
+        将像素坐标转换为机械臂基座坐标系下的 XY 坐标（米）
+        简化版：假设相机是正俯视的，直接线性映射
+        现场需要用手眼标定矩阵替换
+        """
+        h, w = frame_shape[:2]
+
+        # 简化：假设相机正俯视桌面
+        # 桌面范围：x [0.2, 0.7], y [-0.3, 0.3]
+        # 像素范围：0~w, 0~h
+        x = 0.2 + (px / w) * 0.5  # 0.2 ~ 0.7
+        y = -0.3 + (py / h) * 0.6  # -0.3 ~ 0.3
+
+        return x, y
+
+    # ========== 工具 ==========
+
+    def _get_color(self, cls_id: int) -> Tuple[int, int, int]:
+        """根据类别 ID 生成颜色"""
+        colors = [
+            (0, 255, 0), (255, 0, 0), (0, 0, 255),
+            (255, 255, 0), (255, 0, 255), (0, 255, 255),
+            (255, 128, 0), (128, 0, 255), (0, 255, 128),
+        ]
+        return colors[cls_id % len(colors)]
+
+    def release(self):
+        self.close_camera()
