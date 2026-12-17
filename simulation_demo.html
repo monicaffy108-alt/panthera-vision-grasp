@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🤖 RoboGrasp - 视觉引导机械臂抓取仿真系统</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #0a0a14;
+    color: #fff;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* 背景网格 */
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background-image:
+      linear-gradient(rgba(99, 102, 241, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(99, 102, 241, 0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 15px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* 顶部 */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 15px;
+    padding: 12px 20px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+  }
+
+  .title-area {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+  }
+
+  .logo {
+    width: 45px;
+    height: 45px;
+    background: linear-gradient(135deg, #6366f1, #ec4899);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+  }
+
+  .title h1 {
+    font-size: 20px;
+    font-weight: 700;
+    background: linear-gradient(135deg, #818cf8, #f472b6);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .title p {
+    font-size: 11px;
+    color: #64748b;
+    margin-top: 2px;
+  }
+
+  .header-stats {
+    display: flex;
+    gap: 15px;
+  }
+
+  .stat-item {
+    text-align: center;
+    padding: 8px 16px;
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 8px;
+  }
+
+  .stat-value {
+    font-size: 18px;
+    font-weight: 700;
+    color: #4ade80;
+    font-family: 'Monaco', monospace;
+  }
+
+  .stat-label {
+    font-size: 10px;
+    color: #64748b;
+    margin-top: 2px;
+  }
+
+  /* 主布局 */
+  .main {
+    display: grid;
+    grid-template-columns: 1fr 1fr 300px;
+    gap: 15px;
+  }
+
+  /* 面板通用 */
+  .panel {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 15px;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .panel-title {
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .panel-title .icon { font-size: 16px; }
+
+  .live-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: #4ade80;
+  }
+
+  .live-dot {
+    width: 6px;
+    height: 6px;
+    background: #4ade80;
+    border-radius: 50%;
+    animation: blink 1s infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* 摄像头画面 */
+  .camera-view {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4/3;
+    background: #000;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .camera-view svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* 扫描线效果 */
+  .scan-line {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #4ade80, transparent);
+    animation: scan 3s linear infinite;
+    opacity: 0.5;
+  }
+
+  @keyframes scan {
+    0% { top: 0; }
+    100% { top: 100%; }
+  }
+
+  /* 检测框 */
+  .det-box {
+    position: absolute;
+    border: 2px solid #4ade80;
+    border-radius: 4px;
+    transition: all 0.15s ease-out;
+    pointer-events: none;
+  }
+
+  .det-box::before,
+  .det-box::after {
+    content: '';
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-color: #4ade80;
+    border-style: solid;
+  }
+
+  .det-box::before {
+    top: -2px; left: -2px;
+    border-width: 2px 0 0 2px;
+  }
+
+  .det-box::after {
+    bottom: -2px; right: -2px;
+    border-width: 0 2px 2px 0;
+  }
+
+  .det-box.target {
+    border-color: #f472b6;
+    box-shadow: 0 0 20px rgba(244, 114, 182, 0.4);
+  }
+
+  .det-box.target::before,
+  .det-box.target::after {
+    border-color: #f472b6;
+  }
+
+  .det-label {
+    position: absolute;
+    top: -24px;
+    left: -2px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 3px 3px 0 0;
+    white-space: nowrap;
+  }
+
+  .det-box .det-label {
+    background: #4ade80;
+    color: #000;
+  }
+
+  .det-box.target .det-label {
+    background: #f472b6;
+    color: #fff;
+  }
+
+  /* 角标 */
+  .camera-corner {
+    position: absolute;
+    font-size: 10px;
+    font-family: monospace;
+    color: rgba(74, 222, 128, 0.8);
+    padding: 5px 8px;
+  }
+
+  .corner-tl { top: 0; left: 0; }
+  .corner-tr { top: 0; right: 0; text-align: right; }
+  .corner-bl { bottom: 0; left: 0; }
+  .corner-br { bottom: 0; right: 0; text-align: right; }
+
+  /* 3D 仿真视图 */
+  .sim-view {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4/3;
+    background: linear-gradient(180deg, #0f172a 0%, #1e1b4b 100%);
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .sim-view svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* 网格地面 */
+  .grid-floor {
+    opacity: 0.3;
+  }
+
+  /* 控制面板 */
+  .control-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .control-section {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 14px;
+  }
+
+  .section-title {
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #e2e8f0;
+  }
+
+  /* 目标选择 */
+  .target-select {
+    width: 100%;
+    padding: 10px 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    color: #fff;
+    font-size: 13px;
+    cursor: pointer;
+    outline: none;
+  }
+
+  /* 抓取按钮 */
+  .grasp-btn {
+    width: 100%;
+    padding: 14px;
+    background: linear-gradient(135deg, #6366f1, #8b5cf6);
+    border: none;
+    border-radius: 10px;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s;
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-shadow: 0 4px 20px rgba(99, 102, 241, 0.3);
+  }
+
+  .grasp-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 25px rgba(99, 102, 241, 0.4);
+  }
+
+  .grasp-btn.running {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    box-shadow: 0 4px 20px rgba(245, 158, 11, 0.3);
+  }
+
+  .grasp-btn.success {
+    background: linear-gradient(135deg, #10b981, #059669);
+    box-shadow: 0 4px 20px rgba(16, 185, 129, 0.3);
+  }
+
+  /* 小按钮 */
+  .btn-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .mini-btn {
+    padding: 9px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    color: #cbd5e1;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .mini-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .mini-btn.danger {
+    background: rgba(239, 68, 68, 0.1);
+    border-color: rgba(239, 68, 68, 0.2);
+    color: #fca5a5;
+  }
+
+  /* 状态显示 */
+  .status-list {
+    font-size: 12px;
+  }
+
+  .status-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  }
+
+  .status-row:last-child { border-bottom: none; }
+
+  .status-label { color: #64748b; }
+
+  .status-value {
+    color: #4ade80;
+    font-family: monospace;
+    font-size: 11px;
+  }
+
+  .status-value.warn { color: #fbbf24; }
+
+  /* 检测列表 */
+  .detect-list {
+    max-height: 130px;
+    overflow-y: auto;
+  }
+
+  .detect-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    margin-bottom: 4px;
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: 6px;
+    font-size: 12px;
+    transition: all 0.2s;
+  }
+
+  .detect-item.target {
+    background: rgba(244, 114, 182, 0.1);
+    border: 1px solid rgba(244, 114, 182, 0.2);
+  }
+
+  .detect-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .detect-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #4ade80;
+  }
+
+  .detect-item.target .detect-dot {
+    background: #f472b6;
+  }
+
+  .detect-conf {
+    font-size: 10px;
+    padding: 2px 6px;
+    background: rgba(74, 222, 128, 0.15);
+    color: #4ade80;
+    border-radius: 10px;
+    font-family: monospace;
+  }
+
+  /* 进度条 */
+  .progress-wrap {
+    margin-top: 10px;
+    display: none;
+  }
+
+  .progress-wrap.active { display: block; }
+
+  .progress-bar {
+    height: 5px;
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #f59e0b, #fbbf24);
+    width: 0%;
+    transition: width 0.3s;
+  }
+
+  .progress-fill.done {
+    background: linear-gradient(90deg, #10b981, #34d399);
+  }
+
+  .progress-text {
+    font-size: 10px;
+    color: #94a3b8;
+    margin-top: 6px;
+    text-align: center;
+  }
+
+  /* 底部信息栏 */
+  .bottom-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 12px;
+    padding: 10px 16px;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    font-size: 11px;
+    color: #475569;
+  }
+
+  .bottom-bar .sys-info {
+    display: flex;
+    gap: 20px;
+  }
+
+  /* 响应式 */
+  @media (max-width: 1200px) {
+    .main {
+      grid-template-columns: 1fr 1fr;
+    }
+    .control-panel {
+      grid-column: 1 / -1;
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+    .control-section {
+      flex: 1;
+      min-width: 200px;
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <!-- 顶部 -->
+    <div class="header">
+      <div class="title-area">
+        <div class="logo">🦾</div>
+        <div class="title">
+          <h1>RoboGrasp 视觉引导抓取系统</h1>
+          <p>Vision-Guided Robotic Arm Grasping · Simulation Demo</p>
+        </div>
+      </div>
+      <div class="header-stats">
+        <div class="stat-item">
+          <div class="stat-value" id="fpsVal">30</div>
+          <div class="stat-label">FPS</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-value" id="detectVal">5</div>
+          <div class="stat-label">检测目标</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-value" id="graspVal">12</div>
+          <div class="stat-label">成功抓取</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 主内容 -->
+    <div class="main">
+      <!-- 摄像头视图 -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title"><span class="icon">📷</span> 摄像头视角 (Eye-to-Hand)</div>
+          <div class="live-badge"><div class="live-dot"></div>LIVE</div>
+        </div>
+        <div class="camera-view" id="cameraView">
+          <!-- 模拟桌面场景 -->
+          <svg viewBox="0 0 640 480" preserveAspectRatio="xMidYMid slice">
+            <!-- 桌面 -->
+            <defs>
+              <linearGradient id="tableGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" style="stop-color:#374151"/>
+                <stop offset="100%" style="stop-color:#1f2937"/>
+              </linearGradient>
+            </defs>
+            <rect width="640" height="480" fill="#1a1a2e"/>
+            <rect y="150" width="640" height="330" fill="url(#tableGrad)"/>
+            
+            <!-- 桌面纹理 -->
+            <g opacity="0.1">
+              <line x1="0" y1="200" x2="640" y2="200" stroke="#fff" stroke-width="1"/>
+              <line x1="0" y1="280" x2="640" y2="280" stroke="#fff" stroke-width="1"/>
+              <line x1="0" y1="370" x2="640" y2="370" stroke="#fff" stroke-width="1"/>
+            </g>
+
+            <!-- 蓝色杯子 -->
+            <g id="obj_cup">
+              <rect x="120" y="220" width="60" height="90" rx="5" fill="#60a5fa" opacity="0.9"/>
+              <rect x="120" y="220" width="60" height="12" rx="4" fill="#3b82f6"/>
+              <ellipse cx="150" cy="226" rx="30" ry="6" fill="#93c5fd" opacity="0.5"/>
+              <path d="M180 250 Q205 250 205 275 Q205 300 180 300" stroke="#60a5fa" stroke-width="7" fill="none" stroke-linecap="round"/>
+            </g>
+
+            <!-- 橙色瓶子 -->
+            <g id="obj_bottle">
+              <rect x="290" y="200" width="40" height="120" rx="3" fill="#f97316" opacity="0.85"/>
+              <rect x="293" y="200" width="34" height="8" fill="#c2410c"/>
+              <rect x="297" y="185" width="26" height="17" rx="3" fill="#7c2d12"/>
+              <rect x="290" y="240" width="40" height="35" fill="#fbbf24" opacity="0.7"/>
+            </g>
+
+            <!-- 绿色书本 -->
+            <g id="obj_book">
+              <rect x="430" y="270" width="110" height="22" rx="2" fill="#10b981"/>
+              <rect x="430" y="270" width="110" height="7" rx="2" fill="#059669"/>
+              <rect x="440" y="280" width="40" height="3" fill="#047857"/>
+              <rect x="440" y="286" width="70" height="3" fill="#047857"/>
+            </g>
+
+            <!-- 手机 -->
+            <g id="obj_phone">
+              <rect x="60" y="340" width="70" height="130" rx="10" fill="#1f2937"/>
+              <rect x="65" y="345" width="60" height="120" rx="6" fill="#374151"/>
+              <circle cx="95" cy="410" r="20" fill="#0ea5e9" opacity="0.4"/>
+            </g>
+
+            <!-- 鼠标 -->
+            <g id="obj_mouse">
+              <ellipse cx="560" cy="370" rx="40" ry="55" fill="#94a3b8"/>
+              <ellipse cx="560" cy="360" rx="35" ry="30" fill="#cbd5e1"/>
+              <line x1="560" y1="335" x2="560" y2="380" stroke="#64748b" stroke-width="2"/>
+            </g>
+          </svg>
+
+          <!-- 扫描线 -->
+          <div class="scan-line"></div>
+
+          <!-- 检测框（动态生成） -->
+          <div class="det-box" id="det_cup" style="left:18%;top:45%;width:11%;height:22%;">
+            <div class="det-label">cup 96%</div>
+          </div>
+          <div class="det-box" id="det_bottle" style="left:45%;top:41%;width:7%;height:28%;">
+            <div class="det-label">bottle 94%</div>
+          </div>
+          <div class="det-box" id="det_book" style="left:67%;top:56%;width:17%;height:7%;">
+            <div class="det-label">book 91%</div>
+          </div>
+          <div class="det-box" id="det_phone" style="left:9%;top:70%;width:11%;height:27%;">
+            <div class="det-label">cell phone 89%</div>
+          </div>
+          <div class="det-box" id="det_mouse" style="left:85%;top:65%;width:12%;height:23%;">
+            <div class="det-label">mouse 88%</div>
+          </div>
+
+          <!-- 角标信息 -->
+          <div class="camera-corner corner-tl">CAM-01 · 1920x1080</div>
+          <div class="camera-corner corner-tr">YOLOv8n</div>
+          <div class="camera-corner corner-bl">Eye-to-Hand</div>
+          <div class="camera-corner corner-br" id="camTime">12:00:00</div>
+        </div>
+      </div>
+
+      <!-- 3D 仿真视图 -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title"><span class="icon">🎯</span> 3D 仿真视图 (Side View)</div>
+          <div class="live-badge"><div class="live-dot"></div>SIM</div>
+        </div>
+        <div class="sim-view" id="simView">
+          <svg viewBox="0 0 500 400" preserveAspectRatio="xMidYMid meet">
+            <!-- 背景网格 -->
+            <defs>
+              <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse">
+                <path d="M 25 0 L 0 0 0 25" fill="none" stroke="rgba(99, 102, 241, 0.1)" stroke-width="1"/>
+              </pattern>
+              <linearGradient id="armGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" style="stop-color:#6366f1"/>
+                <stop offset="100%" style="stop-color:#8b5cf6"/>
+              </linearGradient>
+            </defs>
+            <rect width="500" height="400" fill="url(#grid)"/>
+
+            <!-- 桌面 -->
+            <rect x="50" y="300" width="400" height="10" fill="#475569" rx="2"/>
+            <rect x="50" y="310" width="400" height="60" fill="#334155" opacity="0.5"/>
+
+            <!-- 桌面物体（简化） -->
+            <g id="simObjects">
+              <!-- 杯子 -->
+              <rect x="200" y="270" width="20" height="30" rx="3" fill="#60a5fa" opacity="0.8" id="sim_cup"/>
+              <!-- 瓶子 -->
+              <rect x="270" y="265" width="15" height="35" rx="2" fill="#f97316" opacity="0.8" id="sim_bottle"/>
+              <!-- 书本 -->
+              <rect x="340" y="290" width="40" height="10" rx="2" fill="#10b981" opacity="0.8" id="sim_book"/>
+            </g>
+
+            <!-- 机械臂基座 -->
+            <rect x="70" y="280" width="40" height="30" fill="#475569" rx="3"/>
+            <rect x="75" y="270" width="30" height="15" fill="#64748b" rx="2"/>
+
+            <!-- 机械臂关节1（旋转底座） -->
+            <circle cx="90" cy="270" r="12" fill="#374151" stroke="#6366f1" stroke-width="2"/>
+
+            <!-- 机械臂大臂（可旋转） -->
+            <g id="armUpper" style="transform-origin: 90px 270px; transform: rotate(-30deg);">
+              <rect x="82" y="120" width="16" height="150" rx="6" fill="url(#armGrad)"/>
+              <circle cx="90" cy="120" r="10" fill="#374151" stroke="#8b5cf6" stroke-width="2"/>
+            </g>
+
+            <!-- 机械臂小臂（可旋转） -->
+            <g id="armLower" style="transform-origin: 90px 120px; transform: rotate(60deg);">
+              <rect x="82" y="20" width="14" height="100" rx="5" fill="#818cf8"/>
+              <circle cx="89" cy="20" r="8" fill="#374151" stroke="#a78bfa" stroke-width="2"/>
+              
+              <!-- 末端法兰 + 夹爪 -->
+              <g id="gripper">
+                <rect x="84" y="0" width="10" height="15" fill="#64748b" rx="2"/>
+                <!-- 夹爪左指 -->
+                <rect x="78" y="-15" width="5" height="18" rx="2" fill="#94a3b8" id="fingerLeft"/>
+                <!-- 夹爪右指 -->
+                <rect x="95" y="-15" width="5" height="18" rx="2" fill="#94a3b8" id="fingerRight"/>
+              </g>
+            </g>
+
+            <!-- 坐标系 -->
+            <g transform="translate(70, 350)">
+              <line x1="0" y1="0" x2="30" y2="0" stroke="#ef4444" stroke-width="2"/>
+              <text x="32" y="4" fill="#ef4444" font-size="10" font-family="monospace">X</text>
+              <line x1="0" y1="0" x2="0" y2="-30" stroke="#22c55e" stroke-width="2"/>
+              <text x="5" y="-32" fill="#22c55e" font-size="10" font-family="monospace">Y</text>
+            </g>
+
+            <!-- 坐标信息 -->
+            <g font-family="monospace" font-size="10" fill="#94a3b8">
+              <text x="350" y="20" fill="#64748b">End Effector:</text>
+              <text x="350" y="36" fill="#4ade80" id="simX">X: 210.5 mm</text>
+              <text x="350" y="50" fill="#4ade80" id="simY">Y: 185.2 mm</text>
+              <text x="350" y="64" fill="#4ade80" id="simZ">Z: 95.8 mm</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <!-- 右侧控制面板 -->
+      <div class="control-panel">
+        <!-- 抓取控制 -->
+        <div class="control-section">
+          <div class="section-title">🎯 抓取控制</div>
+          <label style="font-size:11px;color:#64748b;margin-bottom:6px;display:block;">目标物体</label>
+          <select class="target-select" id="targetSelect">
+            <option value="cup">cup（杯子）</option>
+            <option value="bottle">bottle（瓶子）</option>
+            <option value="book">book（书本）</option>
+            <option value="phone">cell phone（手机）</option>
+            <option value="mouse">mouse（鼠标）</option>
+          </select>
+          <button class="grasp-btn" id="graspBtn" onclick="startGrasp()">
+            <span>🦾</span><span>执行抓取</span>
+          </button>
+          <div class="progress-wrap" id="progressWrap">
+            <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+            <div class="progress-text" id="progressText">准备中...</div>
+          </div>
+        </div>
+
+        <!-- 手动控制 -->
+        <div class="control-section">
+          <div class="section-title">🕹️ 手动控制</div>
+          <div class="btn-grid">
+            <button class="mini-btn" onclick="goHome()">🏠 回零位</button>
+            <button class="mini-btn danger" onclick="estop()">⏹️ 急停</button>
+          </div>
+          <div class="btn-grid" style="margin-top:8px;">
+            <button class="mini-btn" onclick="openGripper()">✋ 开爪</button>
+            <button class="mini-btn" onclick="closeGripper()">✊ 闭爪</button>
+          </div>
+        </div>
+
+        <!-- 检测结果 -->
+        <div class="control-section">
+          <div class="section-title">📊 检测结果</div>
+          <div class="detect-list" id="detectList">
+            <div class="detect-item target" data-obj="cup">
+              <div class="detect-name"><div class="detect-dot"></div>cup</div>
+              <span class="detect-conf">96%</span>
+            </div>
+            <div class="detect-item" data-obj="bottle">
+              <div class="detect-name"><div class="detect-dot"></div>bottle</div>
+              <span class="detect-conf">94%</span>
+            </div>
+            <div class="detect-item" data-obj="book">
+              <div class="detect-name"><div class="detect-dot"></div>book</div>
+              <span class="detect-conf">91%</span>
+            </div>
+            <div class="detect-item" data-obj="phone">
+              <div class="detect-name"><div class="detect-dot"></div>cell phone</div>
+              <span class="detect-conf">89%</span>
+            </div>
+            <div class="detect-item" data-obj="mouse">
+              <div class="detect-name"><div class="detect-dot"></div>mouse</div>
+              <span class="detect-conf">88%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 系统状态 -->
+        <div class="control-section">
+          <div class="section-title">⚙️ 系统状态</div>
+          <div class="status-list">
+            <div class="status-row">
+              <span class="status-label">机械臂</span>
+              <span class="status-value">已连接</span>
+            </div>
+            <div class="status-row">
+              <span class="status-label">摄像头</span>
+              <span class="status-value">正常</span>
+            </div>
+            <div class="status-row">
+              <span class="status-label">AI 模型</span>
+              <span class="status-value">YOLOv8n</span>
+            </div>
+            <div class="status-row">
+              <span class="status-label">手眼标定</span>
+              <span class="status-value">已完成</span>
+            </div>
+            <div class="status-row">
+              <span class="status-label">当前模式</span>
+              <span class="status-value warn">仿真模式</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部栏 -->
+    <div class="bottom-bar">
+      <div class="sys-info">
+        <span>Panthera-HT · 6-Axis Arm</span>
+        <span>Intel RealSense D435</span>
+        <span>Control: 30Hz</span>
+      </div>
+      <div>RoboGrasp v1.0.0 · Demo Mode</div>
+    </div>
+  </div>
+
+  <script>
+    // ========== 状态变量 ==========
+    let isGrasping = false;
+    let currentTarget = 'cup';
+    let graspCount = 12;
+
+    // 物体位置配置（仿真视图中的位置，mm）
+    const objectPositions = {
+      cup:    { x: 210, y: 270, height: 30 },
+      bottle: { x: 277, y: 265, height: 35 },
+      book:   { x: 360, y: 290, height: 10 },
+      phone:  { x: 140, y: 340, height: 0 },  // 简化处理
+      mouse:  { x: 420, y: 370, height: 0 }
+    };
+
+    // 机械臂关节角度（用于动画）
+    let joint1 = -30; // 大臂角度
+    let joint2 = 60;  // 小臂角度
+
+    // ========== 目标切换 ==========
+    document.getElementById('targetSelect').addEventListener('change', function() {
+      currentTarget = this.value;
+      updateTargetHighlight();
+    });
+
+    function updateTargetHighlight() {
+      // 更新摄像头检测框高亮
+      document.querySelectorAll('.det-box').forEach(box => box.classList.remove('target'));
+      const detBox = document.getElementById('det_' + currentTarget);
+      if (detBox) detBox.classList.add('target');
+
+      // 更新检测列表高亮
+      document.querySelectorAll('.detect-item').forEach(item => {
+        item.classList.toggle('target', item.dataset.obj === currentTarget);
+      });
+    }
+
+    // ========== 抓取动画 ==========
+    function startGrasp() {
+      if (isGrasping) return;
+      isGrasping = true;
+
+      const btn = document.getElementById('graspBtn');
+      const progressWrap = document.getElementById('progressWrap');
+      const progressFill = document.getElementById('progressFill');
+      const progressText = document.getElementById('progressText');
+
+      btn.classList.add('running');
+      btn.innerHTML = '<span>⏳</span><span>抓取中...</span>';
+      progressWrap.classList.add('active');
+
+      const targetPos = objectPositions[currentTarget];
+      const placeX = targetPos.x + 80; // 放置位置偏移
+      const liftHeight = 80;
+
+      // 抓取步骤
+      const steps = [
+        { progress: 10, text: '移动到目标上方...', action: () => moveArmTo(targetPos.x, targetPos.y - liftHeight, 0) },
+        { progress: 25, text: '打开夹爪...', action: () => setGripper(true) },
+        { progress: 40, text: '下降中...', action: () => moveArmTo(targetPos.x, targetPos.y + 5, 0) },
+        { progress: 55, text: '闭合夹爪...', action: () => { setGripper(false); grabObject(); } },
+        { progress: 70, text: '抬起物体...', action: () => moveArmTo(targetPos.x, targetPos.y - liftHeight, 0) },
+        { progress: 85, text: '移动到放置位...', action: () => moveArmTo(placeX, targetPos.y - liftHeight, 0) },
+        { progress: 95, text: '下降放置...', action: () => moveArmTo(placeX, targetPos.y + 5, 0) },
+        { progress: 100, text: '✅ 抓取成功！', action: () => { setGripper(true); releaseObject(placeX); } }
+      ];
+
+      let step = 0;
+      const interval = setInterval(() => {
+        if (!isGrasping) {
+          clearInterval(interval);
+          return;
+        }
+        if (step < steps.length) {
+          progressFill.style.width = steps[step].progress + '%';
+          progressText.textContent = steps[step].text;
+          steps[step].action();
+          step++;
+        } else {
+          clearInterval(interval);
+          btn.classList.remove('running');
+          btn.classList.add('success');
+          btn.innerHTML = '<span>✅</span><span>抓取成功</span>';
+          progressFill.classList.add('done');
+          graspCount++;
+          document.getElementById('graspVal').textContent = graspCount;
+
+          setTimeout(() => {
+            btn.classList.remove('success');
+            btn.innerHTML = '<span>🦾</span><span>执行抓取</span>';
+            progressWrap.classList.remove('active');
+            progressFill.classList.remove('done');
+            progressFill.style.width = '0%';
+            isGrasping = false;
+            // 机械臂回到待命位置
+            moveArmTo(90, 180, -30);
+          }, 2000);
+        }
+      }, 600);
+    }
+
+    // ========== 机械臂运动动画 ==========
+    function moveArmTo(x, y, speed) {
+      // 简化：用逆运动学近似
+      // 基座在 (90, 270)，大臂长 150，小臂长 100
+      const baseX = 90, baseY = 270;
+      const upperLen = 150, lowerLen = 100;
+
+      // 相对基座的坐标
+      const dx = x - baseX;
+      const dy = baseY - y; // Y 轴向上为正
+
+      // 余弦定理求角度
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const clampedDist = Math.min(dist, upperLen + lowerLen - 1);
+      
+      // 大臂角度（相对于垂直向上）
+      const angleUpper = Math.atan2(dx, dy) - Math.acos(
+        (upperLen * upperLen + clampedDist * clampedDist - lowerLen * lowerLen) /
+        (2 * upperLen * clampedDist)
+      );
+      
+      // 小臂角度（相对于大臂）
+      const angleLower = Math.PI - Math.acos(
+        (upperLen * upperLen + lowerLen * lowerLen - clampedDist * clampedDist) /
+        (2 * upperLen * lowerLen)
+      );
+
+      joint1 = -angleUpper * 180 / Math.PI;
+      joint2 = angleLower * 180 / Math.PI;
+
+      updateArmVisual();
+      updateEndEffectorDisplay(x, y);
+    }
+
+    function updateArmVisual() {
+      document.getElementById('armUpper').style.transform = `rotate(${joint1}deg)`;
+      document.getElementById('armLower').style.transform = `rotate(${joint1 + joint2}deg)`;
+      document.getElementById('armLower').style.transformOrigin = '90px 270px';
+      
+      // 小臂需要绕大臂末端旋转，这里简化处理
+      const upperAngle = joint1 * Math.PI / 180;
+      const upperEndX = 90 + 150 * Math.sin(upperAngle);
+      const upperEndY = 270 - 150 * Math.cos(upperAngle);
+      
+      const armLower = document.getElementById('armLower');
+      armLower.style.transformOrigin = `${upperEndX}px ${upperEndY}px`;
+      armLower.style.transform = `rotate(${joint1 + joint2}deg)`;
+    }
+
+    function updateEndEffectorDisplay(x, y) {
+      document.getElementById('simX').textContent = `X: ${x.toFixed(1)} mm`;
+      document.getElementById('simY').textContent = `Y: ${(300 - y).toFixed(1)} mm`;
+      document.getElementById('simZ').textContent = `Z: 0.0 mm`;
+    }
+
+    // ========== 夹爪控制 ==========
+    function setGripper(open) {
+      const left = document.getElementById('fingerLeft');
+      const right = document.getElementById('fingerRight');
+      if (open) {
+        left.setAttribute('x', '72');
+        right.setAttribute('x', '101');
+      } else {
+        left.setAttribute('x', '80');
+        right.setAttribute('x', '93');
+      }
+    }
+
+    function openGripper() { setGripper(true); }
+    function closeGripper() { setGripper(false); }
+
+    // ========== 抓取/释放物体动画 ==========
+    function grabObject() {
+      const obj = document.getElementById('sim_' + currentTarget);
+      if (obj) {
+        obj.style.opacity = '0';
+      }
+    }
+
+    function releaseObject(placeX) {
+      const obj = document.getElementById('sim_' + currentTarget);
+      if (obj) {
+        obj.style.opacity = '0.8';
+        // 移动到新位置（简化，实际应该用动画）
+        const targetPos = objectPositions[currentTarget];
+        const dx = placeX - targetPos.x;
+        obj.setAttribute('x', parseFloat(obj.getAttribute('x')) + dx);
+      }
+    }
+
+    // ========== 回零 & 急停 ==========
+    function goHome() {
+      moveArmTo(90, 180, 0);
+    }
+
+    function estop() {
+      isGrasping = false;
+      const btn = document.getElementById('graspBtn');
+      btn.classList.remove('running', 'success');
+      btn.innerHTML = '<span>🦾</span><span>执行抓取</span>';
+      document.getElementById('progressWrap').classList.remove('active');
+      document.getElementById('progressFill').classList.remove('done');
+    }
+
+    // ========== 实时更新（模拟） ==========
+    // FPS 波动
+    setInterval(() => {
+      const fps = 28 + Math.floor(Math.random() * 5);
+      document.getElementById('fpsVal').textContent = fps;
+    }, 1000);
+
+    // 时间更新
+    setInterval(() => {
+      const now = new Date();
+      const time = now.toTimeString().split(' ')[0];
+      document.getElementById('camTime').textContent = time;
+    }, 1000);
+
+    // 检测框微动（模拟真实检测）
+    setInterval(() => {
+      const boxes = document.querySelectorAll('.det-box');
+      boxes.forEach(box => {
+        const jitter = (Math.random() - 0.5) * 2;
+        const currentTop = parseFloat(box.style.top);
+        const currentLeft = parseFloat(box.style.left);
+        box.style.top = (currentTop + jitter * 0.2) + '%';
+        box.style.left = (currentLeft + jitter * 0.15) + '%';
+      });
+    }, 300);
+
+    // 初始化
+    updateTargetHighlight();
+    moveArmTo(90, 180, 0); // 初始待命位置
+  </script>
+</body>
+</html>
