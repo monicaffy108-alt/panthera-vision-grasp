@@ -1,113 +1,176 @@
 # panthera-vision-grasp
 
-> 基于 Panthera-HT 六轴机械臂的视觉引导抓取系统
-> Vision-guided robotic arm grasping system with YOLO detection and MuJoCo simulation
+> Vision-guided 6-axis robotic arm grasping system with YOLO detection, MuJoCo simulation, and natural language command control.
+>
+> Built for the **VentureD Hackathon 2027 Shanghai** — designed to run on both simulation and real Panthera-HT hardware.
 
-## ✨ 功能特性
+---
 
-### 🎯 核心功能
-- **视觉引导抓取**：YOLOv8 目标检测 → 手眼坐标变换 → 机械臂抓取
-- **仿真环境**：MuJoCo 物理仿真，提前验证算法
-- **真机部署**：支持 Panthera-HT 机械臂真机控制
-- **实时 GUI**：Web 端可视化界面，显示检测结果和抓取状态
+## ✨ Features
 
-### 🌟 亮点功能
-- **语音/文字指令抓取**："帮我拿起红色的杯子" → AI 理解指令 → 定位物体 → 抓取
-- **多物体分拣**：按类别/颜色将物体分拣到不同区域
-- **批量抓取计数**：连续抓取多个物体，统计成功率
+### Core Functionality
+- **Vision-guided grasping** — YOLOv8 object detection → hand-eye coordination → robotic arm pick-and-place
+- **MuJoCo simulation** — physics-based simulation for algorithm validation without hardware
+- **Real robot support** — compatible with Panthera-HT 6-axis robotic arm (SDK integration ready)
+- **Real-time visualization** — web-based GUI showing detection results and grasp status
 
-## 🏗️ 项目结构
+### Highlights
+- **Natural language command control** — "Pick up the red cup" → NLP parsing → object localization → grasp execution
+- **Multi-object sorting** — sort objects by category/color into different zones
+- **Color-aware detection** — YOLO + HSV color classification for fine-grained target selection
+- **Modular architecture** — easy to switch between simulation and real robot modes
+
+---
+
+## 🏗️ Project Structure
 
 ```
 panthera-vision-grasp/
-├── configs/                  # 配置文件
-│   └── objects.yaml          # 可抓取物体定义
-├── models/                   # 机器人模型
-│   ├── panthera_ht/          # Panthera-HT 机械臂 URDF
-│   └── objects/              # 物体模型（杯子、瓶子等）
-├── sim/                      # 仿真环境
-│   ├── scene.py              # 场景搭建
-│   └── controller.py         # 机械臂控制器
-├── vision/                   # 视觉模块
-│   ├── detector.py           # YOLO 目标检测
-│   └── hand_eye.py           # 手眼标定
-├── robot/                    # 机器人控制
-│   ├── base_robot.py         # 基类（仿真/真机通用接口）
-│   ├── sim_robot.py          # 仿真机械臂
-│   └── real_robot.py         # 真机（Panthera-HT SDK）
-├── nlp/                      # 自然语言理解
-│   └── command_parser.py     # 指令解析
-├── gui/                      # 界面
-│   ├── web_gui.html          # Web 版仿真界面
-│   └── app.py                # 后端服务
-├── scripts/                  # 工具脚本
-│   ├── calibrate_hand_eye.py # 手眼标定
-│   └── demo_grasp.py         # 抓取演示
-├── tests/                    # 测试
-├── requirements.txt          # Python 依赖
+├── sim/                      # MuJoCo simulation environment
+│   ├── __init__.py
+│   └── grasp_scene.py        # 6-DOF arm + tabletop objects + pick-and-place
+├── vision/                   # Computer vision module
+│   ├── __init__.py
+│   └── detector.py           # YOLOv8 detection + color recognition
+├── nlp/                      # Natural language command parsing
+│   ├── __init__.py
+│   └── command_parser.py     # Chinese/English command → structured action
+├── scripts/
+│   └── demo_grasp.py         # Demo entry point (single / sort / command modes)
+├── 01_yolo_demo.py           # YOLO webcam detection demo
+├── 02_hand_eye_calibration.py  # Hand-eye calibration template
+├── 03_arm_controller.py      # Real robot controller template
+├── 04_vision_grasp_main.py   # Full vision-grasp pipeline
+├── 05_gui_demo.py            # Tkinter GUI template
+├── simulation_demo.html      # Interactive web-based simulation UI
+├── requirements.txt          # Python dependencies
 └── README.md
 ```
 
-## 🚀 快速开始
+---
 
-### 安装依赖
+## 🚀 Quick Start
+
+### Installation
+
 ```bash
+# Clone the repository
+git clone https://github.com/monicaffy108-alt/panthera-vision-grasp.git
+cd panthera-vision-grasp
+
+# Create virtual environment
+python -m venv venv
+source venv/bin/activate   # Windows: venv\Scripts\activate
+
+# Install dependencies
 pip install -r requirements.txt
 ```
 
-### 运行仿真 Demo
+### Run Simulation Demo
+
 ```bash
-python scripts/demo_grasp.py --sim
+# Single object grasp (default: cup)
+python scripts/demo_grasp.py --mode single --obj cup
+
+# Multi-object sorting
+python scripts/demo_grasp.py --mode sort
+
+# Natural language command
+python scripts/demo_grasp.py --mode command --cmd "Put the red box on the right"
 ```
 
-### 运行真机 Demo
+### Run YOLO Webcam Demo
+
 ```bash
-python scripts/demo_grasp.py --real --ip 192.168.1.100
+python 01_yolo_demo.py
 ```
 
-### 启动 Web GUI
-```bash
-python gui/app.py
-# 打开 http://localhost:8000
-```
+### Try the Interactive Web UI
 
-## 🤖 硬件清单
+Open `simulation_demo.html` in your browser for a visual demo with animated robot arm and detection boxes.
 
-### 必带
-- 笔记本电脑
-- USB 摄像头（720p 及以上）
-- 标定板（棋盘格 9x6）
+---
 
-### 现场申领
-- Panthera-HT 六轴机械臂（含夹爪）
-- STACK ANYWAY 开发套件
+## 🎯 Demo Modes
 
-## 📅 黑客松三天计划
+### 1. Single Object Grasp
+Detect and grasp a single target object. Validates the full vision-to-action pipeline.
 
-### Day 1：环境搭建 + 视觉
-- [ ] 机械臂 SDK 跑通，基础控制
-- [ ] 摄像头画面采集
-- [ ] 手眼标定
-- [ ] YOLO 目标检测验证
+### 2. Multi-Object Sorting
+Detect multiple objects on the table and sort them by color (warm colors left, cool colors right) or by category.
 
-### Day 2：抓取 + 升级功能
-- [ ] 单物体稳定抓取
-- [ ] 语音/文字指令解析
-- [ ] 多物体分拣
+### 3. Natural Language Command
+Parse spoken or typed commands like:
+- *"Pick up the cup"*
+- *"Grab the red bottle"*
+- *"Put the green box on the left"*
+- *"Sort all red objects to the right"*
 
-### Day 3：Demo 打磨 + 路演
-- [ ] 完整流程联调
-- [ ] GUI 界面优化
-- [ ] 路演准备
+---
 
-## 📚 技术栈
+## 🤖 Hardware
 
-- **控制**：Python + Panthera-HT SDK
-- **视觉**：YOLOv8 + OpenCV
-- **仿真**：MuJoCo
-- **界面**：React / 纯 HTML
-- **NLP**：Whisper (ASR) + LLM API
+### Required (bring your own)
+- Laptop (macOS / Linux / Windows)
+- USB webcam (720p or better)
+- Chessboard calibration pattern (9x6)
+
+### Provided at hackathon
+- Panthera-HT 6-axis robotic arm with gripper
+- STACK ANYWAY 45-in-1 development kit
+
+---
+
+## 📅 Hackathon Roadmap
+
+### Day 1: Setup & Vision
+- [ ] Robot SDK setup and basic control
+- [ ] Camera calibration and image capture
+- [ ] Hand-eye calibration
+- [ ] YOLO detection validation on real objects
+
+### Day 2: Grasping & Features
+- [ ] Stable single-object grasping
+- [ ] Natural language command integration
+- [ ] Multi-object sorting pipeline
+
+### Day 3: Polish & Pitch
+- [ ] End-to-end system integration
+- [ ] GUI and demo refinement
+- [ ] Presentation preparation
+
+---
+
+## 🛠️ Tech Stack
+
+| Layer | Technology |
+|-------|-----------|
+| **Robot Control** | Python + Panthera-HT SDK |
+| **Vision** | YOLOv8 + OpenCV |
+| **Simulation** | MuJoCo 3.x |
+| **GUI** | HTML / CSS / JavaScript |
+| **NLP** | Rule-based parser + Whisper (ASR, optional) |
+| **Calibration** | OpenCV hand-eye calibration |
+
+---
+
+## 📝 Note on Real Robot Deployment
+
+The simulation code uses a simplified 6-DOF arm model. To deploy on the real Panthera-HT:
+
+1. Install the official [Panthera-HT SDK](https://github.com/HighTorque-Robotics/Panthera-HT_Main)
+2. Replace the `GraspScene` calls with the real robot SDK API in `03_arm_controller.py`
+3. Run hand-eye calibration to get the camera-to-base transform
+4. Adjust grasp heights and gripper forces for real-world objects
+
+---
 
 ## 📄 License
 
-MIT License
+MIT License — feel free to use and modify for your own robotics projects.
+
+---
+
+<div align="center">
+  <sub>Built with ❤️ for VentureD Hackathon 2027</sub>
+</div>
